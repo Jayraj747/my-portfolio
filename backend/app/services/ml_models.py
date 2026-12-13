@@ -8,6 +8,7 @@ synthetic dataset with matching schema if the CSV is absent (e.g., in CI).
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass
 from typing import Any
 
@@ -291,6 +292,18 @@ def _synthetic_turnover_df(n: int = 500) -> pd.DataFrame:
     return df
 
 
+def _make_logistic(kind: str = "l2", max_iter: int = 300) -> LogisticRegression:
+    """Create a LogisticRegression compatible with both scikit-learn <1.10 and >=1.10."""
+    params = inspect.signature(LogisticRegression.__init__).parameters
+    if "penalty" in params:
+        if kind == "l1":
+            return LogisticRegression(penalty="l1", solver="liblinear", C=0.5, max_iter=max_iter)
+        return LogisticRegression(penalty="l2", C=1.0, max_iter=max_iter)
+    if kind == "l1":
+        return LogisticRegression(l1_ratio=1.0, alpha=2.0, solver="newton-cd", max_iter=max_iter)
+    return LogisticRegression(max_iter=max_iter)
+
+
 def _get_turnover_bundle() -> _TurnoverBundle:
     global _turnover_bundle
     if _turnover_bundle is not None:
@@ -309,9 +322,9 @@ def _get_turnover_bundle() -> _TurnoverBundle:
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
     candidates = {
-        "baseline": LogisticRegression(max_iter=300),
-        "lasso": LogisticRegression(penalty="l1", solver="liblinear", C=0.5, max_iter=300),
-        "ridge": LogisticRegression(penalty="l2", C=1.0, max_iter=300),
+        "baseline": _make_logistic("l2", max_iter=300),
+        "lasso": _make_logistic("l1", max_iter=300),
+        "ridge": _make_logistic("l2", max_iter=300),
     }
     models: dict[str, LogisticRegression] = {}
     metrics: dict[str, dict[str, float]] = {}
@@ -467,13 +480,13 @@ def _get_health_bundle() -> _HealthBundle:
     X_train_s = scaler.fit_transform(X_train)
     X_test_s = scaler.transform(X_test)
 
-    lr = LogisticRegression(penalty="l2", solver="liblinear", max_iter=1000).fit(X_train_s, y_train)
+    lr = _make_logistic("l2", max_iter=1000).fit(X_train_s, y_train)
     knn = KNeighborsClassifier(n_neighbors=5, metric="euclidean").fit(X_train_s, y_train)
     rf = RandomForestClassifier(n_estimators=120, max_depth=None, random_state=42, n_jobs=-1).fit(X_train, y_train)
     gb = GradientBoostingClassifier(n_estimators=100, learning_rate=0.1, max_depth=3, random_state=42).fit(X_train, y_train)
     voting = VotingClassifier(
         estimators=[
-            ("lr", LogisticRegression(max_iter=1000, solver="liblinear")),
+            ("lr", _make_logistic("l2", max_iter=1000)),
             ("knn", KNeighborsClassifier(n_neighbors=5)),
             ("rf", RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)),
         ],
