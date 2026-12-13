@@ -1,0 +1,18 @@
+# Python / Backend
+backend/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+backend/artifacts/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Environment & OS
+.env
+.DS_Store
+Thumbs.db
